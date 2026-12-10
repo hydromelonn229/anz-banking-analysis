@@ -1,0 +1,10 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/pagesMetadata/1.1.0/schema.json",
+  "pageOrder": [
+    "page_01_spending",
+    "page_02_salary",
+    "page_03_geography",
+    "page_04_risk"
+  ],
+  "activePageName": "page_02_salary"
+}

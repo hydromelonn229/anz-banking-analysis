@@ -1,0 +1,414 @@
+/// Dedicated container table for all ANZ Banking DAX measures organized by report page.
+table _Measures
+	lineageTag: 800b0a67-405c-4e88-ae5b-e0ca2d32ec06
+
+	/// Total count of all transactions (debits and credits).
+	measure 'Total Transactions' = COUNTROWS('Fact_Transactions')
+		formatString: #,##0
+		displayFolder: 01. Spending & Channels
+		lineageTag: 93b5ca38-5d82-438f-8bb1-6cdce78c7744
+
+	/// Total count of debit (spending) transactions.
+	measure 'Total Debit Transactions' = CALCULATE(COUNTROWS('Fact_Transactions'), 'Fact_Transactions'[movement] = "debit")
+		formatString: #,##0
+		displayFolder: 01. Spending & Channels
+		lineageTag: 79acac19-c76e-4b39-a5a4-b83f598d428b
+
+	/// Total debit spending amount in AUD.
+	measure 'Total Spend (Debits)' = CALCULATE(SUM('Fact_Transactions'[amount]), 'Fact_Transactions'[movement] = "debit")
+		formatString: "A$"#,##0.00
+		displayFolder: 01. Spending & Channels
+		lineageTag: 5cfd3659-d534-46d4-90a5-ebd58d802cbd
+
+	/// Average debit transaction amount in AUD.
+	measure 'Avg Debit Transaction' = CALCULATE(AVERAGE('Fact_Transactions'[amount]), 'Fact_Transactions'[movement] = "debit")
+		formatString: "A$"#,##0.00
+		displayFolder: 01. Spending & Channels
+		lineageTag: fec66f3e-9118-4327-966d-06cd3946de6c
+
+	/// Median debit transaction amount in AUD.
+	measure 'Median Debit Transaction' = CALCULATE(MEDIAN('Fact_Transactions'[amount]), 'Fact_Transactions'[movement] = "debit")
+		formatString: "A$"#,##0.00
+		displayFolder: 01. Spending & Channels
+		lineageTag: b26048db-1587-4b30-8dab-6a78c149e97a
+
+	/// Total POS debit spend where card was physically present.
+	measure 'Card Present Spend' = CALCULATE([Total Spend (Debits)], 'Dim_Channel'[card_present_label] = "Card Present")
+		formatString: "A$"#,##0.00
+		displayFolder: 01. Spending & Channels
+		lineageTag: 082ba5d5-8967-403d-a14e-7c3d711ea812
+
+	/// Total POS debit spend where card was not present (online/remote).
+	measure 'Card Not Present Spend' = CALCULATE([Total Spend (Debits)], 'Dim_Channel'[card_present_label] = "Card Not Present")
+		formatString: "A$"#,##0.00
+		displayFolder: 01. Spending & Channels
+		lineageTag: 57398249-1abf-4bba-915b-995046a34ee6
+
+	/// Share of card spend that is Card Not Present (online/remote).
+	measure 'Card Not Present Share %' = DIVIDE([Card Not Present Spend], [Card Present Spend] + [Card Not Present Spend])
+		formatString: 0.0%
+		displayFolder: 01. Spending & Channels
+		lineageTag: be9e572e-731b-4f4f-a34e-15e46d5e96d5
+
+	/// Share of debit spending occurring on Saturday and Sunday.
+	measure 'Weekend Spend %' = DIVIDE(CALCULATE([Total Spend (Debits)], 'Dim_Date'[is_weekend] = TRUE()), [Total Spend (Debits)])
+		formatString: 0.0%
+		displayFolder: 01. Spending & Channels
+		lineageTag: 0349435f-b183-4eaa-812c-c4bc9ffd24f3
+
+	/// Total PAY/SALARY credit inflows over the 3-month window.
+	measure 'Total Salary Inflow (3M)' = CALCULATE(SUM('Fact_Transactions'[amount]), 'Dim_Channel'[txn_description] = "PAY/SALARY")
+		formatString: "A$"#,##0.00
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 0803b4d8-9d07-45e7-9f3a-055bae795bde
+
+	/// Average estimated annualized salary across selected customers.
+	measure 'Avg Est Annual Salary' = AVERAGE('Dim_Customer'[est_annual_salary])
+		formatString: "A$"#,##0
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: d10391c1-0fdc-4e6e-b8eb-30662bd713b3
+
+	/// Median estimated annualized salary across selected customers.
+	measure 'Median Est Annual Salary' = MEDIAN('Dim_Customer'[est_annual_salary])
+		formatString: "A$"#,##0
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 8ee66d63-598b-4478-afff-a804b81aacd7
+
+	/// Net cash flow (Salary Inflows minus Debit Spend) over the selected period.
+	measure 'Net Cash Flow (3M)' = [Total Salary Inflow (3M)] - [Total Spend (Debits)]
+		formatString: "A$"#,##0.00;-"A$"#,##0.00;"A$"0.00
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: a58f9e87-d04d-406c-b690-f18a7f7e6415
+
+	/// Ratio of total debit spend to total salary inflow.
+	measure 'Spend-to-Income Ratio' = DIVIDE([Total Spend (Debits)], [Total Salary Inflow (3M)])
+		formatString: 0.0%
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 947a0fb3-4326-444f-9f18-40d845ef12b9
+
+	/// Average account balance across transactions.
+	measure 'Avg Account Balance' = AVERAGE('Fact_Transactions'[balance])
+		formatString: "A$"#,##0.00
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 7fa3f5b1-56fe-4ebc-9759-ba1a9bfc73c7
+
+	/// Minimum observed account balance.
+	measure 'Min Account Balance' = MIN('Fact_Transactions'[balance])
+		formatString: "A$"#,##0.00
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: aec35067-bfdb-40a8-8c28-e36c35e69dc2
+
+	/// Financial health classification based on Spend-to-Income Ratio.
+	measure 'Financial Health Tier' =
+			VAR Ratio = [Spend-to-Income Ratio]
+			RETURN
+			SWITCH(
+			    TRUE(),
+			    ISBLANK(Ratio), BLANK(),
+			    Ratio < 0.50, "High Saver (<50%)",
+			    Ratio <= 0.80, "Balanced (50%-80%)",
+			    "Stretched (>80%)"
+			)
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 277b5a2e-6857-4d7f-a383-1cfa1368fde0
+
+	/// Count of customers whose Spend-to-Income Ratio exceeds 80%.
+	measure 'Stretched Customers Count' =
+			COUNTROWS(
+			    FILTER(
+			        VALUES('Dim_Customer'[customer_id]),
+			        [Spend-to-Income Ratio] > 0.80
+			    )
+			)
+		formatString: #,##0
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: 5f5791eb-ca2e-4257-ae51-2211750ac089
+
+	/// Percentage of customers whose Spend-to-Income Ratio exceeds 80%.
+	measure 'Stretched Customers %' = DIVIDE([Stretched Customers Count], DISTINCTCOUNT('Dim_Customer'[customer_id]))
+		formatString: 0.0%
+		displayFolder: 02. Salary & Cash Flow
+		lineageTag: f1691096-2a84-4c79-9540-df11977aba39
+
+	/// Total spend at POS merchants (excluding non-POS bank transfers and salary).
+	measure 'POS Spend' = CALCULATE([Total Spend (Debits)], 'Dim_Merchant'[merchant_state] <> "N/A (Non-POS)")
+		formatString: "A$"#,##0.00
+		displayFolder: 03. Geography & Merchants
+		lineageTag: e58dde03-fad0-4b80-805e-e5403cb1ee65
+
+	/// Count of POS merchant debit transactions.
+	measure 'POS Transactions' = CALCULATE([Total Debit Transactions], 'Dim_Merchant'[merchant_state] <> "N/A (Non-POS)")
+		formatString: #,##0
+		displayFolder: 03. Geography & Merchants
+		lineageTag: 8158ebfe-8b78-4da8-a76f-951d6260a2fe
+
+	/// Average spend per POS merchant transaction.
+	measure 'Avg POS Ticket Size' = DIVIDE([POS Spend], [POS Transactions])
+		formatString: "A$"#,##0.00
+		displayFolder: 03. Geography & Merchants
+		lineageTag: 63b1700e-5bb4-4a3d-9197-bb1a1943af87
+
+	/// Distinct count of active POS merchants.
+	measure 'Unique Merchants' = CALCULATE(DISTINCTCOUNT('Dim_Merchant'[merchant_id]), 'Dim_Merchant'[merchant_state] <> "N/A (Non-POS)")
+		formatString: #,##0
+		displayFolder: 03. Geography & Merchants
+		lineageTag: ded3a1c9-50de-4a52-91f9-3942d2d44f4c
+
+	/// Average Haversine distance (km) between customer home and merchant.
+	measure 'Avg Distance (km)' = AVERAGE('Fact_Transactions'[distance_km])
+		formatString: #,##0.0" km"
+		displayFolder: 03. Geography & Merchants
+		lineageTag: d26c9b40-4b6c-41d0-a12b-41ed07e7d25c
+
+	/// Median Haversine distance (km) between customer home and merchant.
+	measure 'Median Distance (km)' = MEDIAN('Fact_Transactions'[distance_km])
+		formatString: #,##0.0" km"
+		displayFolder: 03. Geography & Merchants
+		lineageTag: ef705dba-60f2-4550-b333-3c6de3baf462
+
+	/// Share of geocoded POS spend occurring within 25 km of the customer's home.
+	measure 'Local Spend % (<25 km)' =
+			DIVIDE(
+			    CALCULATE([POS Spend], 'Fact_Transactions'[distance_km] < 25, NOT(ISBLANK('Fact_Transactions'[distance_km]))),
+			    CALCULATE([POS Spend], NOT(ISBLANK('Fact_Transactions'[distance_km])))
+			)
+		formatString: 0.0%
+		displayFolder: 03. Geography & Merchants
+		lineageTag: cff08210-e4f8-4cbf-8f80-e1bfb40e8553
+
+	/// Share of geocoded POS spend occurring more than 100 km from the customer's home.
+	measure 'Long-Distance Spend % (>100 km)' =
+			DIVIDE(
+			    CALCULATE([POS Spend], 'Fact_Transactions'[distance_km] > 100),
+			    CALCULATE([POS Spend], NOT(ISBLANK('Fact_Transactions'[distance_km])))
+			)
+		formatString: 0.0%
+		displayFolder: 03. Geography & Merchants
+		lineageTag: 1ff9fdc0-73f1-4011-bc7d-ce84a68c7fc8
+
+	/// Currently selected What-If distance threshold (defaults to 500 km).
+	measure 'Selected Distance Threshold (km)' = SELECTEDVALUE('Param_Distance_KM'[Distance Threshold (km)], 500)
+		formatString: #,##0" km"
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 43d65533-4950-48cc-bf34-d5c1f47cf976
+
+	/// Currently selected What-If spend multiplier threshold (defaults to 5.0x).
+	measure 'Selected Spend Multiplier' = SELECTEDVALUE('Param_Spend_Multiplier'[Spend Multiplier Threshold], 5.0)
+		formatString: 0.0"x"
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 3c0ab487-00a9-4620-880b-05c167bc7b86
+
+	/// Precomputed baseline median debit transaction amount for the current customer.
+	measure 'Customer Median Debit' = IF(ISBLANK([Total Spend (Debits)]), BLANK(), AVERAGE('Dim_Customer'[customer_median_debit]))
+		formatString: "A$"#,##0.00
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 2efa4536-b1c6-45a5-a2ad-38d4523c4390
+
+	/// Count of debit transactions exceeding the selected multiplier of the customer's median debit and over A$200.
+	measure 'Amount Outlier Txns' =
+			VAR Mult = [Selected Spend Multiplier]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    RETURN IF('Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200, 1, 0)
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 487b17dc-3565-4966-b0f5-aa5be6b4147a
+
+	/// Count of Card Present transactions occurring farther than the selected distance threshold from the customer's home.
+	measure 'Geo-Risk Card Present Txns' =
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			CALCULATE(
+			    COUNTROWS('Fact_Transactions'),
+			    'Dim_Channel'[card_present_label] = "Card Present",
+			    'Fact_Transactions'[distance_km] > DistThresh
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 820160f4-5b53-49af-918d-a32522db43a3
+
+	/// Count of late-night (00:00-05:59) debit transactions exceeding 2x customer median debit and over A$100.
+	measure 'Late-Night High Spend Txns' =
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit" && 'Fact_Transactions'[extraction_hour] < 6),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    RETURN IF('Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100, 1, 0)
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 108dd23e-06fc-4c01-a7ea-827f7f535bc4
+
+	/// Total count of debit transactions triggering any anomaly signal.
+	measure 'Flagged Transactions Count' =
+			VAR Mult = [Selected Spend Multiplier]
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    VAR IsAmt = 'Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200
+			    VAR IsGeo = RELATED('Dim_Channel'[card_present_label]) = "Card Present" && NOT(ISBLANK('Fact_Transactions'[distance_km])) && 'Fact_Transactions'[distance_km] > DistThresh
+			    VAR IsLate = 'Fact_Transactions'[extraction_hour] < 6 && 'Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100
+			    RETURN IF(IsAmt || IsGeo || IsLate, 1, 0)
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: d444d41e-3252-4311-b30c-ff6cbef1b301
+
+	/// Total AUD spend across all flagged anomaly transactions.
+	measure 'Flagged Spend' =
+			VAR Mult = [Selected Spend Multiplier]
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    VAR IsAmt = 'Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200
+			    VAR IsGeo = RELATED('Dim_Channel'[card_present_label]) = "Card Present" && NOT(ISBLANK('Fact_Transactions'[distance_km])) && 'Fact_Transactions'[distance_km] > DistThresh
+			    VAR IsLate = 'Fact_Transactions'[extraction_hour] < 6 && 'Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100
+			    RETURN IF(IsAmt || IsGeo || IsLate, 'Fact_Transactions'[amount], 0)
+			)
+		formatString: "A$"#,##0.00
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 260ea7ce-8925-4627-acf7-851553aad416
+
+	/// Percentage of total debit spend represented by flagged anomaly transactions.
+	measure '% Debit Volume Flagged' = DIVIDE([Flagged Spend], [Total Spend (Debits)])
+		formatString: 0.0%
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 496766df-f2c5-48dc-9ea6-31f711706649
+
+	/// Text label listing which anomaly rule(s) triggered for a single debit transaction row.
+	measure 'Anomaly Reason' =
+			VAR TxnAmt = [Total Spend (Debits)]
+			RETURN
+			IF(
+			    ISBLANK(TxnAmt),
+			    BLANK(),
+			    VAR Mult = [Selected Spend Multiplier]
+			    VAR DistThresh = [Selected Distance Threshold (km)]
+			    VAR TxnDist = MAX('Fact_Transactions'[distance_km])
+			    VAR TxnHour = MAX('Fact_Transactions'[extraction_hour])
+			    VAR CardLbl = SELECTEDVALUE('Dim_Channel'[card_present_label])
+			    VAR CustMed = AVERAGE('Dim_Customer'[customer_median_debit])
+			    VAR Reasons =
+			        CONCATENATEX(
+			            FILTER(
+			                {
+			                    IF(TxnAmt > CustMed * Mult && TxnAmt > 200, "Amount Outlier"),
+			                    IF(CardLbl = "Card Present" && NOT(ISBLANK(TxnDist)) && TxnDist > DistThresh, "Geo-Risk (Card Present)"),
+			                    IF(TxnHour < 6 && TxnAmt > CustMed * 2 && TxnAmt > 100, "Late-Night High Spend")
+			                },
+			                NOT(ISBLANK([Value]))
+			            ),
+			            [Value],
+			            ", "
+			        )
+			    RETURN
+			        IF(Reasons = "", "Normal", Reasons)
+			)
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: c57641b5-ad68-4d68-80f9-813c315ca968
+
+	/// Count of debit transactions triggering 2 or more anomaly signals.
+	measure 'Critical Alerts (2+ Signals)' =
+			VAR Mult = [Selected Spend Multiplier]
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    VAR SigCount =
+			        IF('Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200, 1, 0) +
+			        IF(RELATED('Dim_Channel'[card_present_label]) = "Card Present" && NOT(ISBLANK('Fact_Transactions'[distance_km])) && 'Fact_Transactions'[distance_km] > DistThresh, 1, 0) +
+			        IF('Fact_Transactions'[extraction_hour] < 6 && 'Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100, 1, 0)
+			    RETURN IF(SigCount >= 2, 1, 0)
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 28e6611d-9b33-472a-ae57-a104f648409c
+
+	/// Total AUD spend across Critical (2+ signals) anomaly transactions.
+	measure 'Critical Flagged Spend' =
+			VAR Mult = [Selected Spend Multiplier]
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    VAR SigCount =
+			        IF('Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200, 1, 0) +
+			        IF(RELATED('Dim_Channel'[card_present_label]) = "Card Present" && NOT(ISBLANK('Fact_Transactions'[distance_km])) && 'Fact_Transactions'[distance_km] > DistThresh, 1, 0) +
+			        IF('Fact_Transactions'[extraction_hour] < 6 && 'Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100, 1, 0)
+			    RETURN IF(SigCount >= 2, 'Fact_Transactions'[amount], 0)
+			)
+		formatString: "A$"#,##0.00
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 38d91227-0c7e-4577-9b2d-6312745136e7
+
+	/// Count of debit transactions triggering exactly 1 anomaly signal.
+	measure 'Elevated Alerts (1 Signal)' =
+			VAR Mult = [Selected Spend Multiplier]
+			VAR DistThresh = [Selected Distance Threshold (km)]
+			RETURN
+			SUMX(
+			    FILTER('Fact_Transactions', 'Fact_Transactions'[movement] = "debit"),
+			    VAR CustMed = RELATED('Dim_Customer'[customer_median_debit])
+			    VAR SigCount =
+			        IF('Fact_Transactions'[amount] > CustMed * Mult && 'Fact_Transactions'[amount] > 200, 1, 0) +
+			        IF(RELATED('Dim_Channel'[card_present_label]) = "Card Present" && NOT(ISBLANK('Fact_Transactions'[distance_km])) && 'Fact_Transactions'[distance_km] > DistThresh, 1, 0) +
+			        IF('Fact_Transactions'[extraction_hour] < 6 && 'Fact_Transactions'[amount] > CustMed * 2 && 'Fact_Transactions'[amount] > 100, 1, 0)
+			    RETURN IF(SigCount = 1, 1, 0)
+			)
+		formatString: #,##0
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: 926bba0d-5384-48aa-89ef-f7444055457f
+
+	/// Row-level risk severity tier for a single debit transaction.
+	measure 'Risk Severity Tier' =
+			VAR TxnAmt = [Total Spend (Debits)]
+			RETURN
+			IF(
+			    ISBLANK(TxnAmt),
+			    BLANK(),
+			    VAR Mult = [Selected Spend Multiplier]
+			    VAR DistThresh = [Selected Distance Threshold (km)]
+			    VAR TxnDist = MAX('Fact_Transactions'[distance_km])
+			    VAR TxnHour = MAX('Fact_Transactions'[extraction_hour])
+			    VAR CardLbl = SELECTEDVALUE('Dim_Channel'[card_present_label])
+			    VAR CustMed = AVERAGE('Dim_Customer'[customer_median_debit])
+			    VAR SigCount =
+			        IF(TxnAmt > CustMed * Mult && TxnAmt > 200, 1, 0) +
+			        IF(CardLbl = "Card Present" && NOT(ISBLANK(TxnDist)) && TxnDist > DistThresh, 1, 0) +
+			        IF(TxnHour < 6 && TxnAmt > CustMed * 2 && TxnAmt > 100, 1, 0)
+			    RETURN
+			        SWITCH(
+			            TRUE(),
+			            SigCount >= 2, "Critical (2+ Signals)",
+			            SigCount = 1, "Elevated (1 Signal)",
+			            "Normal"
+			        )
+			)
+		displayFolder: 04. Risk & Anomalies
+		lineageTag: e6ac0168-80d8-49ec-bc16-375f564dcaec
+
+	column Placeholder
+		dataType: string
+		isHidden
+		lineageTag: baf0beb0-b9bf-4b77-83af-372029b816c3
+		summarizeBy: none
+		sourceColumn: Placeholder
+
+		annotation SummarizationSetBy = Automatic
+
+	partition _Measures = m
+		mode: import
+		source =
+				let
+				    Source = #table({"Placeholder"}, {{1}})
+				in
+				    Source
+

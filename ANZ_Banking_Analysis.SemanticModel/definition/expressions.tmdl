@@ -1,0 +1,82 @@
+/// Full file path to the ANZ banking CSV dataset
+expression pDataFilePath = "D:\Interview Prep and Learn\anz banking analysis\data\ANZ.csv" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: cda49d2b-842f-44d7-8eec-970050b40424
+
+	annotation PBI_ResultType = Text
+
+/// Staging query that loads ANZ.csv and applies all 8 Power Query data quality repairs: drops garbage/constant columns, sets CUS-1617121891 corrupted coordinates to null, parses en-US dates and extraction timestamps, splits composite Lon/Lat strings, standardizes suburb casing, maps card_present_flag, computes signed_amount and Haversine distance_km.
+expression ANZ_Raw_Clean =
+		let
+		    Source = Csv.Document(File.Contents(pDataFilePath), [Delimiter=",", Columns=23, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+		    PromotedHeaders = Table.PromoteHeaders(Source, [PromoteAllScalars=false]),
+		    RemovedUnusedCols = Table.RemoveColumns(PromotedHeaders, {"bpay_biller_code", "merchant_code", "currency", "country"}),
+		    ParsedDate = Table.AddColumn(RemovedUnusedCols, "txn_date", each Date.FromText([date], "en-US"), type date),
+		    ParsedExtraction = Table.AddColumn(ParsedDate, "extraction_dt", each DateTimeZone.RemoveZone(DateTimeZone.FromText([extraction])), type datetime),
+		    AddedHour = Table.AddColumn(ParsedExtraction, "extraction_hour", each Time.Hour(DateTime.Time([extraction_dt])), Int64.Type),
+		    AddedTimeBucket = Table.AddColumn(AddedHour, "time_of_day_bucket", each
+		        if [extraction_hour] < 6 then "Late Night (00-05)"
+		        else if [extraction_hour] < 12 then "Morning (06-11)"
+		        else if [extraction_hour] < 18 then "Afternoon (12-17)"
+		        else "Evening (18-23)", type text),
+		    AddedCustLonRaw = Table.AddColumn(AddedTimeBucket, "_cust_lon_raw", each try Number.FromText(Text.Split(Text.Trim([long_lat]), " "){0}) otherwise null, type number),
+		    AddedCustLatRaw = Table.AddColumn(AddedCustLonRaw, "_cust_lat_raw", each try Number.FromText(Text.Split(Text.Trim([long_lat]), " "){1}) otherwise null, type number),
+		    AddedValidCoords = Table.AddColumn(AddedCustLatRaw, "has_valid_customer_coords", each
+		        [_cust_lon_raw] <> null and [_cust_lat_raw] <> null and
+		        [_cust_lon_raw] >= 110 and [_cust_lon_raw] <= 155 and
+		        [_cust_lat_raw] >= -45 and [_cust_lat_raw] <= -10, type logical),
+		    AddedCustLon = Table.AddColumn(AddedValidCoords, "customer_lon", each if [has_valid_customer_coords] then [_cust_lon_raw] else null, type number),
+		    AddedCustLat = Table.AddColumn(AddedCustLon, "customer_lat", each if [has_valid_customer_coords] then [_cust_lat_raw] else null, type number),
+		    AddedMerchLon = Table.AddColumn(AddedCustLat, "merchant_lon", each
+		        if [merchant_long_lat] = null or Text.Trim([merchant_long_lat]) = "" then null
+		        else try Number.FromText(Text.Split(Text.Trim([merchant_long_lat]), " "){0}) otherwise null, type number),
+		    AddedMerchLat = Table.AddColumn(AddedMerchLon, "merchant_lat", each
+		        if [merchant_long_lat] = null or Text.Trim([merchant_long_lat]) = "" then null
+		        else try Number.FromText(Text.Split(Text.Trim([merchant_long_lat]), " "){1}) otherwise null, type number),
+		    AddedCardLabel = Table.AddColumn(AddedMerchLat, "card_present_label", each
+		        if Text.Trim([card_present_flag]) = "1" then "Card Present"
+		        else if Text.Trim([card_present_flag]) = "0" then "Card Not Present"
+		        else "Non-Card / Bank Transfer", type text),
+		    AddedSuburbClean = Table.AddColumn(AddedCardLabel, "merchant_suburb_clean", each
+		        if [merchant_suburb] = null or Text.Trim([merchant_suburb]) = "" then "N/A (Non-POS)"
+		        else Text.Proper(Text.Trim([merchant_suburb])), type text),
+		    AddedStateClean = Table.AddColumn(AddedSuburbClean, "merchant_state_clean", each
+		        if [merchant_state] = null or Text.Trim([merchant_state]) = "" then "N/A (Non-POS)"
+		        else Text.Upper(Text.Trim([merchant_state])), type text),
+		    TypedNumerics = Table.TransformColumnTypes(AddedStateClean, {
+		        {"amount", type number},
+		        {"balance", type number},
+		        {"age", Int64.Type},
+		        {"status", type text},
+		        {"account", type text},
+		        {"txn_description", type text},
+		        {"first_name", type text},
+		        {"gender", type text},
+		        {"transaction_id", type text},
+		        {"customer_id", type text},
+		        {"movement", type text}
+		    }),
+		    AddedSignedAmount = Table.AddColumn(TypedNumerics, "signed_amount", each if [movement] = "debit" then -[amount] else [amount], type number),
+		    AddedChannelKey = Table.AddColumn(AddedSignedAmount, "channel_key", each [txn_description] & "|" & [card_present_label] & "|" & [movement], type text),
+		    AddedMerchantKey = Table.AddColumn(AddedChannelKey, "merchant_key", each
+		        if [merchant_id] = null or Text.Trim([merchant_id]) = "" then "NON-POS"
+		        else Text.Trim([merchant_id]), type text),
+		    AddedDistance = Table.AddColumn(AddedMerchantKey, "distance_km", each
+		        if [customer_lat] = null or [customer_lon] = null or [merchant_lat] = null or [merchant_lon] = null then null
+		        else
+		            let
+		                pi = Number.PI,
+		                lat1 = [customer_lat] * pi / 180,
+		                lon1 = [customer_lon] * pi / 180,
+		                lat2 = [merchant_lat] * pi / 180,
+		                lon2 = [merchant_lon] * pi / 180,
+		                dLat = lat2 - lat1,
+		                dLon = lon2 - lon1,
+		                a = Number.Power(Number.Sin(dLat / 2), 2) + Number.Cos(lat1) * Number.Cos(lat2) * Number.Power(Number.Sin(dLon / 2), 2),
+		                c = 2 * Number.Asin(Number.Sqrt(List.Min({1, a})))
+		            in
+		                Number.Round(6371 * c, 2), type number),
+		    CleanedUp = Table.RemoveColumns(AddedDistance, {"date", "extraction", "long_lat", "merchant_long_lat", "card_present_flag", "merchant_suburb", "merchant_state", "_cust_lon_raw", "_cust_lat_raw"})
+		in
+		    CleanedUp
+	lineageTag: 8fa90dde-3027-4441-b804-3d448fe44859
+

@@ -1,0 +1,143 @@
+/// Customer dimension (100 unique customers) with demographics, cleaned home coordinates (CUS-1617121891 set to null), pay frequency, and estimated annual salary.
+table Dim_Customer
+	lineageTag: e47a2083-9d1f-413c-a964-e80b421078b5
+
+	column customer_id
+		dataType: string
+		isKey
+		lineageTag: fcc36d63-3cd0-43e4-870b-0034f8081f3c
+		sourceColumn: customer_id
+
+	column account
+		dataType: string
+		lineageTag: 480887ee-c3e7-457d-87bb-26bc9b8f7bd8
+		sourceColumn: account
+
+	column first_name
+		dataType: string
+		lineageTag: e6b87852-311f-4c13-8245-11e315599f67
+		sourceColumn: first_name
+
+	column gender
+		dataType: string
+		lineageTag: 26091643-0068-45e0-8763-d0bf5591d05e
+		sourceColumn: gender
+
+	column age
+		dataType: int64
+		lineageTag: 22f79cd0-0e82-4306-9e13-af6ba5d5f896
+		summarizeBy: none
+		sourceColumn: age
+
+	column age_group
+		dataType: string
+		lineageTag: 48610d13-82c5-4146-9c56-575b8b83ca82
+		sourceColumn: age_group
+		sortByColumn: age_group_sort
+
+	column age_group_sort
+		dataType: int64
+		isHidden
+		lineageTag: 0c9e0f63-1c64-413a-9e62-95c874fa2df4
+		summarizeBy: none
+		sourceColumn: age_group_sort
+
+	column customer_lon
+		dataType: double
+		lineageTag: e1241fdf-3637-4b7a-aded-4cade02b350c
+		dataCategory: Longitude
+		summarizeBy: none
+		sourceColumn: customer_lon
+
+	column customer_lat
+		dataType: double
+		lineageTag: 62bf4fd8-a4b3-4ec8-944e-3311ed388f16
+		dataCategory: Latitude
+		summarizeBy: none
+		sourceColumn: customer_lat
+
+	column has_valid_customer_coords
+		dataType: boolean
+		lineageTag: ecc2391a-d193-49d7-b7dd-f41da80192be
+		sourceColumn: has_valid_customer_coords
+
+	column pay_count_3m
+		dataType: int64
+		lineageTag: 544f45fb-8cdf-4947-b4c5-8264bedecdb3
+		summarizeBy: none
+		sourceColumn: pay_count_3m
+
+	column salary_per_pay
+		dataType: double
+		formatString: "A$"#,##0.00
+		lineageTag: 615a2725-cfe7-40c3-b799-1af7201b3ead
+		summarizeBy: none
+		sourceColumn: salary_per_pay
+
+	column pay_frequency
+		dataType: string
+		lineageTag: 2b2f9cde-f8f5-44f2-bf73-eb8e2dd43195
+		sourceColumn: pay_frequency
+
+	column est_annual_salary
+		dataType: double
+		formatString: "A$"#,##0.00
+		lineageTag: 20c89433-05aa-4fea-98ea-ed43b4616d51
+		summarizeBy: none
+		sourceColumn: est_annual_salary
+
+	/// Precomputed baseline median debit transaction amount per customer for fast anomaly detection.
+	column customer_median_debit =
+			CALCULATE(
+			    MEDIAN('Fact_Transactions'[amount]),
+			    'Fact_Transactions'[movement] = "debit"
+			)
+		dataType: double
+		formatString: "A$"#,##0.00
+		lineageTag: 365d3a14-fef6-436e-b48a-b7a3d974352f
+		summarizeBy: none
+
+	partition Dim_Customer = m
+		mode: import
+		source =
+				let
+				    Source = ANZ_Raw_Clean,
+				    BaseCustomers = Table.Distinct(
+				        Table.SelectColumns(Source, {"customer_id", "account", "first_name", "gender", "age", "customer_lon", "customer_lat", "has_valid_customer_coords"}),
+				        {"customer_id"}
+				    ),
+				    AddedAgeGroup = Table.AddColumn(BaseCustomers, "age_group", each
+				        if [age] <= 24 then "18-24"
+				        else if [age] <= 34 then "25-34"
+				        else if [age] <= 44 then "35-44"
+				        else if [age] <= 54 then "45-54"
+				        else "55+", type text),
+				    AddedAgeSort = Table.AddColumn(AddedAgeGroup, "age_group_sort", each
+				        if [age] <= 24 then 1
+				        else if [age] <= 34 then 2
+				        else if [age] <= 44 then 3
+				        else if [age] <= 54 then 4
+				        else 5, Int64.Type),
+				    SalaryRows = Table.SelectRows(Source, each [txn_description] = "PAY/SALARY"),
+				    SalaryGrouped = Table.Group(SalaryRows, {"customer_id"}, {
+				        {"pay_count_3m", each Table.RowCount(_), Int64.Type},
+				        {"salary_per_pay", each List.Average([amount]), type number},
+				        {"median_pay_gap_days", each
+				            let
+				                dates = List.Sort(List.Distinct([txn_date])),
+				                n = List.Count(dates),
+				                gaps = if n > 1 then List.Transform({1..n-1}, (i) => Duration.Days(dates{i} - dates{i-1})) else {30}
+				            in
+				                List.Median(gaps), type number}
+				    }),
+				    AddedPayFreq = Table.AddColumn(SalaryGrouped, "pay_frequency", each
+				        if [median_pay_gap_days] <= 10 then "Weekly"
+				        else if [median_pay_gap_days] <= 20 then "Fortnightly"
+				        else "Monthly", type text),
+				    AddedAnnualSalary = Table.AddColumn(AddedPayFreq, "est_annual_salary", each
+				        Number.Round([salary_per_pay] * (if [pay_frequency] = "Weekly" then 52 else if [pay_frequency] = "Fortnightly" then 26 else 12), 2), type number),
+				    Merged = Table.NestedJoin(AddedAgeSort, {"customer_id"}, AddedAnnualSalary, {"customer_id"}, "_sal", JoinKind.LeftOuter),
+				    Expanded = Table.ExpandTableColumn(Merged, "_sal", {"pay_count_3m", "salary_per_pay", "pay_frequency", "est_annual_salary"}, {"pay_count_3m", "salary_per_pay", "pay_frequency", "est_annual_salary"})
+				in
+				    Expanded
+

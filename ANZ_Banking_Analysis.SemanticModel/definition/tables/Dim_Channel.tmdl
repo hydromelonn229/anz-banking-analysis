@@ -1,0 +1,36 @@
+/// Transaction channel and card-presence dimension.
+table Dim_Channel
+	lineageTag: 5141b171-5898-4148-81f2-2cf9fe4a959a
+
+	column channel_key
+		dataType: string
+		isHidden
+		isKey
+		lineageTag: c787cd9c-cd7c-4ef0-87fb-852c6b1b255e
+		sourceColumn: channel_key
+
+	column txn_description
+		dataType: string
+		lineageTag: fe137247-79f4-403b-9b6a-499f76931515
+		sourceColumn: txn_description
+
+	column card_present_label
+		dataType: string
+		lineageTag: 5198dc47-9c92-4f4f-8de4-7c45fbbee959
+		sourceColumn: card_present_label
+
+	column movement
+		dataType: string
+		lineageTag: 2ecd50ce-4827-4257-a5ad-cd1f222edf61
+		sourceColumn: movement
+
+	partition Dim_Channel = m
+		mode: import
+		source =
+				let
+				    Source = ANZ_Raw_Clean,
+				    Selected = Table.SelectColumns(Source, {"channel_key", "txn_description", "card_present_label", "movement"}),
+				    DistinctRows = Table.Distinct(Selected, {"channel_key"})
+				in
+				    DistinctRows
+

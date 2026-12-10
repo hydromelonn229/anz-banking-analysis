@@ -1,0 +1,16 @@
+relationship Fact_Transactions_to_Dim_Date
+	fromColumn: Fact_Transactions.txn_date
+	toColumn: Dim_Date.date
+
+relationship Fact_Transactions_to_Dim_Customer
+	fromColumn: Fact_Transactions.customer_id
+	toColumn: Dim_Customer.customer_id
+
+relationship Fact_Transactions_to_Dim_Channel
+	fromColumn: Fact_Transactions.channel_key
+	toColumn: Dim_Channel.channel_key
+
+relationship Fact_Transactions_to_Dim_Merchant
+	fromColumn: Fact_Transactions.merchant_key
+	toColumn: Dim_Merchant.merchant_key
+

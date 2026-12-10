@@ -1,0 +1,80 @@
+/// Continuous calendar dimension (2018-08-01 to 2018-10-31) covering missing transaction date 2018-08-16.
+table Dim_Date
+	lineageTag: 115fe3d2-6123-43d8-ace3-70447a205c72
+	dataCategory: Time
+
+	column date
+		dataType: dateTime
+		isUnique
+		isKey
+		formatString: yyyy-mm-dd
+		lineageTag: 1fcbc66a-3377-4c98-9b22-0607751a9bba
+		summarizeBy: none
+		sourceColumn: date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column year
+		dataType: int64
+		lineageTag: 92e3203b-34ac-41e7-b65a-4a416c48fd2d
+		summarizeBy: none
+		sourceColumn: year
+
+	column month_num
+		dataType: int64
+		isHidden
+		lineageTag: 7d62fa73-6921-4251-b9b5-1d9a7f249192
+		summarizeBy: none
+		sourceColumn: month_num
+
+	column month_name
+		dataType: string
+		lineageTag: 6a3a5a8f-695c-44e2-96b4-9011e13e17c6
+		sourceColumn: month_name
+		sortByColumn: month_num
+
+	column day_of_week_num
+		dataType: int64
+		isHidden
+		lineageTag: 4e47b6d8-7aee-405f-9ad7-ffe34153902c
+		summarizeBy: none
+		sourceColumn: day_of_week_num
+
+	column day_name
+		dataType: string
+		lineageTag: 96fa58e3-bee1-494e-9e6e-e03032b24ee5
+		sourceColumn: day_name
+		sortByColumn: day_of_week_num
+
+	column is_weekend
+		dataType: boolean
+		lineageTag: 38d6e888-7f43-4809-9db2-55e11a9ae17d
+		sourceColumn: is_weekend
+
+	column day_type
+		dataType: string
+		lineageTag: 1cf5de8e-7421-4043-b205-baaa947b7f33
+		sourceColumn: day_type
+
+	partition Dim_Date = m
+		mode: import
+		source =
+				let
+				    StartDate = #date(2018, 8, 1),
+				    EndDate = #date(2018, 10, 31),
+				    DayCount = Duration.Days(EndDate - StartDate) + 1,
+				    DateList = List.Dates(StartDate, DayCount, #duration(1, 0, 0, 0)),
+				    ToTable = Table.FromList(DateList, Splitter.SplitByNothing(), {"date"}, null, ExtraValues.Error),
+				    TypedDate = Table.TransformColumnTypes(ToTable, {{"date", type date}}),
+				    AddedYear = Table.AddColumn(TypedDate, "year", each Date.Year([date]), Int64.Type),
+				    AddedMonthNum = Table.AddColumn(AddedYear, "month_num", each Date.Month([date]), Int64.Type),
+				    AddedMonthName = Table.AddColumn(AddedMonthNum, "month_name", each Date.MonthName([date], "en-US"), type text),
+				    AddedDowNum = Table.AddColumn(AddedMonthName, "day_of_week_num", each Date.DayOfWeek([date], Day.Monday) + 1, Int64.Type),
+				    AddedDayName = Table.AddColumn(AddedDowNum, "day_name", each Date.DayOfWeekName([date], "en-US"), type text),
+				    AddedIsWeekend = Table.AddColumn(AddedDayName, "is_weekend", each [day_of_week_num] >= 6, type logical),
+				    AddedDayType = Table.AddColumn(AddedIsWeekend, "day_type", each if [is_weekend] then "Weekend" else "Weekday", type text)
+				in
+				    AddedDayType
+

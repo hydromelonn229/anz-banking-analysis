@@ -1,0 +1,21 @@
+/// What-If parameter for Page 4 geographic anomaly distance threshold (km).
+table Param_Distance_KM
+	lineageTag: 86dfabd1-6d3f-4873-96e7-2d141681da8f
+
+	column 'Distance Threshold (km)'
+		dataType: int64
+		formatString: #,##0" km"
+		lineageTag: 15f02cba-ad35-4d54-9ce3-12cd0abede9b
+		summarizeBy: none
+		sourceColumn: Distance Threshold (km)
+
+	partition Param_Distance_KM = m
+		mode: import
+		source =
+				let
+				    Source = List.Numbers(50, 20, 50),
+				    ToTable = Table.FromList(Source, Splitter.SplitByNothing(), {"Distance Threshold (km)"}, null, ExtraValues.Error),
+				    Typed = Table.TransformColumnTypes(ToTable, {{"Distance Threshold (km)", Int64.Type}})
+				in
+				    Typed
+

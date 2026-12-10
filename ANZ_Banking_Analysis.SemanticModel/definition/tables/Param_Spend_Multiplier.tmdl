@@ -1,0 +1,21 @@
+/// What-If parameter for Page 4 amount outlier multiplier threshold vs customer median debit.
+table Param_Spend_Multiplier
+	lineageTag: 305118de-bfd2-4ef4-b071-486897f144c9
+
+	column 'Spend Multiplier Threshold'
+		dataType: double
+		formatString: 0.0"x"
+		lineageTag: 715ef719-f345-4d0d-9f27-1e036bc46516
+		summarizeBy: none
+		sourceColumn: Spend Multiplier Threshold
+
+	partition Param_Spend_Multiplier = m
+		mode: import
+		source =
+				let
+				    Source = List.Numbers(1.5, 18, 0.5),
+				    ToTable = Table.FromList(Source, Splitter.SplitByNothing(), {"Spend Multiplier Threshold"}, null, ExtraValues.Error),
+				    Typed = Table.TransformColumnTypes(ToTable, {{"Spend Multiplier Threshold", type number}})
+				in
+				    Typed
+

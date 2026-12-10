@@ -1,0 +1,108 @@
+/// Central fact table of 12,043 cleaned ANZ banking transactions.
+table Fact_Transactions
+	lineageTag: c223a653-876b-4183-92cb-ad99131f6a08
+
+	column transaction_id
+		dataType: string
+		isKey
+		lineageTag: df0f082e-711c-4ca1-a783-ac2a9b532163
+		sourceColumn: transaction_id
+
+	column txn_date
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-mm-dd
+		lineageTag: d978f516-92b3-48c5-98ab-b60ae7f5afa3
+		summarizeBy: none
+		sourceColumn: txn_date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column extraction_dt
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		lineageTag: 1265a8dd-741c-4062-84e1-dee1afe0be92
+		sourceColumn: extraction_dt
+
+	column extraction_hour
+		dataType: int64
+		lineageTag: 2010abf1-8d67-44f9-87b9-cedbabdb40f3
+		summarizeBy: none
+		sourceColumn: extraction_hour
+
+	column time_of_day_bucket
+		dataType: string
+		lineageTag: 3ea14f18-f5c7-4001-a8bd-20d6e5858864
+		sourceColumn: time_of_day_bucket
+
+	column customer_id
+		dataType: string
+		isHidden
+		lineageTag: 926f25c9-012d-4b83-8d1d-a0ed540d6b34
+		sourceColumn: customer_id
+
+	column channel_key
+		dataType: string
+		isHidden
+		lineageTag: 5592ecb8-fd58-41fe-9ece-0234850d5596
+		sourceColumn: channel_key
+
+	column merchant_key
+		dataType: string
+		isHidden
+		lineageTag: 09691a27-6ed1-4370-9d66-f287f06ba72e
+		sourceColumn: merchant_key
+
+	column status
+		dataType: string
+		lineageTag: 4127ab57-5908-4fd2-bd0f-c91c6a7ca476
+		sourceColumn: status
+
+	column movement
+		dataType: string
+		lineageTag: f347a397-086b-4031-9338-952e0750d510
+		sourceColumn: movement
+
+	column amount
+		dataType: double
+		formatString: "A$"#,##0.00
+		lineageTag: 40b9d7b9-fe33-41df-87e8-357a50a30da9
+		summarizeBy: none
+		sourceColumn: amount
+
+	column signed_amount
+		dataType: double
+		formatString: "A$"#,##0.00;-"A$"#,##0.00;"A$"0.00
+		lineageTag: 87733774-acd8-479e-9e75-40682ac645e8
+		summarizeBy: none
+		sourceColumn: signed_amount
+
+	column balance
+		dataType: double
+		formatString: "A$"#,##0.00
+		lineageTag: 98e07695-de02-4191-8148-1361f5e32beb
+		summarizeBy: none
+		sourceColumn: balance
+
+	column distance_km
+		dataType: double
+		formatString: #,##0.00
+		lineageTag: ae307546-d566-4bb7-a14b-7d370c18cb24
+		summarizeBy: none
+		sourceColumn: distance_km
+
+	partition Fact_Transactions = m
+		mode: import
+		source =
+				let
+				    Source = ANZ_Raw_Clean,
+				    Selected = Table.SelectColumns(Source, {
+				        "transaction_id", "txn_date", "extraction_dt", "extraction_hour", "time_of_day_bucket",
+				        "customer_id", "channel_key", "merchant_key", "status", "movement",
+				        "amount", "signed_amount", "balance", "distance_km"
+				    })
+				in
+				    Selected
+

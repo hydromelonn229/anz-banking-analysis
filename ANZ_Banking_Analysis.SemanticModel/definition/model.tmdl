@@ -1,0 +1,26 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-US
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_ProTooling = ["DevMode","MCP-PBIModeling"]
+
+annotation PBI_QueryOrder = ["Dim_Date","Dim_Customer","Dim_Channel","Dim_Merchant","Fact_Transactions","_Measures","Param_Distance_KM","Param_Spend_Multiplier","pDataFilePath","ANZ_Raw_Clean"]
+
+ref table Dim_Date
+ref table Dim_Customer
+ref table Dim_Channel
+ref table Dim_Merchant
+ref table Fact_Transactions
+ref table _Measures
+ref table Param_Distance_KM
+ref table Param_Spend_Multiplier
+
+ref cultureInfo en-US
+

@@ -1,0 +1,53 @@
+/// Merchant dimension (5,725 POS merchants + 1 NON-POS placeholder) with standardized Proper Case suburbs and split Lon/Lat coordinates.
+table Dim_Merchant
+	lineageTag: 06b24aa4-7085-4da3-af25-f6f5cea3aeb9
+
+	column merchant_key
+		dataType: string
+		isHidden
+		isKey
+		lineageTag: 768dd4be-e1de-4f9b-af74-80bec5141bc0
+		sourceColumn: merchant_key
+
+	column merchant_id
+		dataType: string
+		lineageTag: 325a0d73-1ee8-4100-8af9-cc628ec17d07
+		sourceColumn: merchant_id
+
+	column merchant_suburb
+		dataType: string
+		lineageTag: 9ed26a98-9ae4-44a7-9086-d142409eb8e2
+		dataCategory: City
+		sourceColumn: merchant_suburb
+
+	column merchant_state
+		dataType: string
+		lineageTag: eb217566-8dbe-41bf-8100-9b290715ad54
+		dataCategory: StateOrProvince
+		sourceColumn: merchant_state
+
+	column merchant_lon
+		dataType: double
+		lineageTag: b8ef5881-30c8-47c2-a8da-c584086b0090
+		dataCategory: Longitude
+		summarizeBy: none
+		sourceColumn: merchant_lon
+
+	column merchant_lat
+		dataType: double
+		lineageTag: 6da8bb9b-ddc1-4795-872a-30ba97c2b972
+		dataCategory: Latitude
+		summarizeBy: none
+		sourceColumn: merchant_lat
+
+	partition Dim_Merchant = m
+		mode: import
+		source =
+				let
+				    Source = ANZ_Raw_Clean,
+				    Selected = Table.SelectColumns(Source, {"merchant_key", "merchant_id", "merchant_suburb_clean", "merchant_state_clean", "merchant_lon", "merchant_lat"}),
+				    Renamed = Table.RenameColumns(Selected, {{"merchant_suburb_clean", "merchant_suburb"}, {"merchant_state_clean", "merchant_state"}}),
+				    DistinctRows = Table.Distinct(Renamed, {"merchant_key"})
+				in
+				    DistinctRows
+
